@@ -70,17 +70,22 @@ const HawkinsReward = (() => {
 
   const smooth = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
 
+  const tracks=['stay','ways','hurricane','stay','hill','story','jump','hill','ways','hurricane','story'];
+  let muted=false,ac=null;try{muted=localStorage.getItem('hawkinsMuted')==='1'}catch(e){}
+  function unlock(){try{const C=window.AudioContext||window.webkitAudioContext;if(C){ac??=new C();if(ac.state!=='running')ac.resume().catch(()=>{});}}catch(e){}}
   function play(i, perfect = false) {
     const old = document.getElementById('hk-reward');
     if (old) old.querySelector('#hk-close')?.click();
 
     const [name, message, kind] = scenes[i] || scenes[6];
+    const victory = i === 6;
+    const duration = victory ? 11 : 8;
     const el = document.createElement('div');
     el.id = 'hk-reward';
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-label', 'Recompensa de misión');
     el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#03050b;display:grid;grid-template-rows:auto 1fr auto;color:#fff;font:16px system-ui;overflow:hidden;text-align:center';
-    el.innerHTML = '<div style="padding:16px;letter-spacing:4px;color:#ef909a">HAWKINS · EXPEDIENTE 011</div><canvas style="width:100%;height:100%;min-height:0;display:block"></canvas><div style="padding:12px;background:#120912"><h2 style="margin:4px;color:#ff5668;font-family:Georgia,serif"></h2><p id="hk-msg" aria-live="polite" style="min-height:2em"></p><button id="hk-sound" style="margin:4px;padding:10px">Activar sonido</button><button id="hk-close" style="margin:4px;padding:10px">Continuar →</button></div>';
+    el.innerHTML = '<div style="padding:16px;letter-spacing:4px;color:#ef909a">HAWKINS · EXPEDIENTE 011</div><canvas style="width:100%;height:100%;min-height:0;display:block"></canvas><div style="padding:12px;background:#120912"><h2 style="margin:4px;color:#ff5668;font-family:Georgia,serif"></h2><p id="hk-msg" aria-live="polite" style="min-height:2em"></p><button id="hk-sound" style="margin:4px;padding:10px">Silenciar</button><button id="hk-close" style="margin:4px;padding:10px">Continuar →</button></div>';
     document.body.append(el);
     el.querySelector('h2').textContent = name;
 
@@ -89,19 +94,18 @@ const HawkinsReward = (() => {
     const ctx = canvas.getContext('2d');
     let frame = 0;
     let closed = false;
-    const audio = new Audio(cue);
-    audio.volume = 0.9;
+    unlock();let source=null,gain=null;const audio=new Audio();audio.volume=.75;audio.muted=muted;let stopped=false;
     let start = performance.now();
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const lastFocus = document.activeElement;
     const loadedImages = [];
     let stillOK = false;
-    const urls = (stills[kind] || stills.portal || []).slice(0, 6);
+    const urls = victory ? ["assets/images/victoria.webp"] : (stills[kind] || stills.portal || []).slice(0, 6);
 
     const close = () => {
       closed = true;
       cancelAnimationFrame(frame);
-      audio.pause();
+      stopped=true;audio.pause();try{source?.stop()}catch(e){}
       el.remove();
       document.removeEventListener('keydown', key);
       lastFocus?.focus?.();
@@ -120,23 +124,11 @@ const HawkinsReward = (() => {
     el.querySelector('#hk-close').onclick = close;
     el.querySelector('#hk-close').focus();
     const sound = el.querySelector('#hk-sound');
-    sound.onclick = async () => {
-      if (!audio.paused) {
-        audio.pause();
-        sound.textContent = 'Activar sonido';
-        return;
-      }
-      try {
-        audio.currentTime = 0;
-        await audio.play();
-        sound.textContent = 'Silenciar';
-        if (closed) audio.pause();
-      } catch (e) {
-        sound.textContent = 'Reintentar sonido';
-        msg.textContent = 'El navegador bloqueó el audio. Abrí el HTML en Chrome y revisá el volumen multimedia.';
-      }
-    };
-    audio.onended = () => { sound.textContent = 'Repetir sonido'; };
+    function updateSound(){sound.textContent=muted?'🔇 Quitar silencio':'🔊 Silenciar';sound.setAttribute('aria-pressed',String(muted));audio.muted=muted;if(gain&&ac)gain.gain.setTargetAtTime(muted?0:.8,ac.currentTime,.04);}
+    sound.onclick=()=>{muted=!muted;try{localStorage.setItem('hawkinsMuted',muted?'1':'0')}catch(e){}updateSound();};updateSound();
+    const url='assets/audio/'+(tracks[i]||'puppets')+'.mp3';
+    async function startMusic(){try{if(!ac)throw Error('No Web Audio');let buffer;try{const response=await fetch(url);if(!response.ok)throw Error('missing audio');buffer=await ac.decodeAudioData(await response.arrayBuffer());}catch(e){buffer=await ac.decodeAudioData(await (await fetch(cue)).arrayBuffer());}if(stopped)return;await ac.resume();if(stopped)return;source=ac.createBufferSource();gain=ac.createGain();source.buffer=buffer;gain.gain.value=muted?0:.8;source.connect(gain).connect(ac.destination);source.start();}catch(e){if(stopped)return;audio.src=url;audio.onerror=()=>{if(!stopped&&audio.src!==cue){audio.src=cue;audio.play().catch(()=>{});}};audio.play().catch(()=>{sound.title='El navegador bloqueó el audio automático';});}}
+    startMusic();
 
     const photoStatus = document.createElement('small');
     photoStatus.style.cssText = 'display:block;color:#b4a9ba;font-size:11px;margin:4px';
@@ -147,12 +139,11 @@ const HawkinsReward = (() => {
       if (closed) return;
       if (index >= urls.length) {
         if (!loadedImages.length) photoStatus.textContent = 'Imagen externa no disponible · efectos originales activos';
-        else if (loadedImages.length === 1) photoStatus.textContent = '1 fotograma cargado · transición activa';
+        else if (loadedImages.length === 1) photoStatus.textContent = victory ? "Fotografía de victoria · archivo local" : "1 fotograma cargado · transición activa";
         return;
       }
       const img = new Image();
       img.referrerPolicy = 'no-referrer';
-      img.crossOrigin = 'anonymous';
       img.decoding = 'async';
       img.onload = () => {
         if (closed) return;
@@ -230,6 +221,33 @@ const HawkinsReward = (() => {
       }
     }
 
+    // Analytic particles: stable across frame rates, no unbounded allocations.
+    const palette = ['#ffca64','#ff466f','#70d7ff','#d69aff','#fff0ae'];
+    const bursts = Array.from({length:14},(_,j)=>({
+      time:0.7+j*0.66, side:j%2?1:-1, y:.15+(j*0.173)%0.64,
+      sparks:Array.from({length:34},(_,k)=>({angle:k*Math.PI*2/34+(j%4)*.19,speed:.45+((k*17+j*13)%31)/50,color:palette[(k+j)%palette.length]}))
+    }));
+    function drawVictory(t,w,h){
+      const short=Math.min(w,h), px=w*.5, py=h*.46;
+      const fw=Math.min(w*.82,h*1.35), fh=fw*0.5627777777777778;
+      const reveal=smooth(t/1.15), zoom=reduced?1:.94+.06*reveal;
+      ctx.save();
+      // Frame keeps the subject clear of the explosions.
+      ctx.globalAlpha=reveal;ctx.translate(px,py);ctx.scale(zoom,zoom);
+      ctx.shadowBlur=24;ctx.shadowColor='#ffc65c';ctx.strokeStyle='#ffdc91';ctx.lineWidth=2;
+      ctx.strokeRect(-fw/2,-fh/2,fw,fh);ctx.shadowBlur=0;
+      ctx.save();ctx.beginPath();ctx.rect(-fw/2,-fh/2,fw,fh);ctx.clip();
+      ctx.fillStyle='#170d24';ctx.fillRect(-fw/2,-fh/2,fw,fh);
+      if(loadedImages.length){const img=loadedImages[0];const sc=Math.min(fw/img.naturalWidth,fh/img.naturalHeight);ctx.drawImage(img,-img.naturalWidth*sc/2,-img.naturalHeight*sc/2,img.naturalWidth*sc,img.naturalHeight*sc);}
+      else {glow(0,0,fh*.72,'#d7416b88');ctx.strokeStyle='#ff728b';ctx.lineWidth=4;ctx.beginPath();ctx.ellipse(0,0,fh*.16,fh*.36,0,0,Math.PI*2);ctx.stroke();label('011',0,8,Math.min(38,fw*.18),'#ffe1a0');}
+      ctx.restore();ctx.restore();
+      if(!reduced){ctx.save();ctx.beginPath();ctx.rect(0,0,w,h);ctx.rect(px-fw/2-5,py-fh/2-5,fw+10,fh+10);ctx.clip('evenodd');ctx.globalCompositeOperation='lighter';
+      for(const b of bursts){const age=t-b.time;if(age<-.5||age>1.65)continue;const x=px+b.side*(fw/2+(w-fw)*.25), y=b.y*h;
+        if(age<0){const yy=y+(-age)*h*.6;line([[x,yy+short*.06],[x,yy]],'#ffcb7a',2);continue;}
+        const a=Math.max(0,1-age/1.65);ctx.globalAlpha=a;for(const sp of b.sparks){const dist=short*.19*sp.speed*(1-Math.exp(-age*2));const sx=x+Math.cos(sp.angle)*dist,sy=y+Math.sin(sp.angle)*dist+short*.055*age*age;line([[sx-Math.cos(sp.angle)*short*.016*a,sy-Math.sin(sp.angle)*short*.016*a],[sx,sy]],sp.color,1.7);ctx.fillStyle=sp.color;ctx.beginPath();ctx.arc(sx,sy,1.4,0,Math.PI*2);ctx.fill();}}
+      ctx.globalAlpha=.65;ctx.globalCompositeOperation='source-over';for(let j=0;j<32;j++){const x=(j*.317%1)*w,y=((j*.193+t*.10)%1)*h;ctx.save();ctx.translate(x,y);ctx.rotate(j+t*.8);ctx.fillStyle=palette[j%5];ctx.fillRect(-2,-4,4,8);ctx.restore();}ctx.restore();}
+      if(t>=2.4||reduced){ctx.save();ctx.globalAlpha=reduced?1:smooth((t-2.4)/.8);ctx.shadowColor='#ffae44';ctx.shadowBlur=13;label('¡HAWKINS SALVADO!',px,h*.86,Math.min(34,w*.057),'#ffe0a0');ctx.shadowBlur=0;label('LIZ · GUARDIANA DE HAWKINS',px,h*.93,Math.min(19,w*.036),'#fff3e1');ctx.restore();}
+    }
     function draw(now) {
       if (closed) return;
       const w = canvas.clientWidth;
@@ -241,7 +259,7 @@ const HawkinsReward = (() => {
         canvas.height = Math.round(h * d);
       }
       ctx.setTransform(d, 0, 0, d, 0, 0);
-      const t = reduced ? 8 : Math.min(8, (now - start) / 1000);
+      const t = reduced ? duration : Math.min(duration, (now - start) / 1000);
       const p = Math.min(1, t / 6);
       const cx = w / 2;
       const cy = h * 0.48;
@@ -249,7 +267,7 @@ const HawkinsReward = (() => {
 
       ctx.fillStyle = '#040712';
       ctx.fillRect(0, 0, w, h);
-      drawBackground(t, w, h);
+      if(!victory) drawBackground(t, w, h);
       ctx.fillStyle = 'rgba(10,3,14,.22)';
       ctx.fillRect(0, 0, w, h);
       glow(cx, cy, r * 2.6, `rgba(132,13,40,${0.32 + 0.12 * Math.sin(t * 1.5)})`);
@@ -367,16 +385,17 @@ const HawkinsReward = (() => {
         }
       }
       ctx.restore();
+      if(victory) drawVictory(t,w,h);
 
       if (p >= 1) {
-        glow(cx, cy, r * 2, '#7acda933');
-        msg.textContent = message + ' · ' + (perfect ? 'Misión perfecta · ' : '') + '¡Excelente trabajo, Liz!';
+        if(!victory) glow(cx, cy, r * 2, '#7acda933');
+        msg.textContent = message + ' · ' + (perfect ? 'Misión perfecta · ' : '') + (i===6 ? '¡TRIUNFO EN HAWKINS, LIZ!' : '¡Excelente trabajo, Liz!');
       } else {
         msg.textContent = stillOK ? 'La dimensión se está estabilizando…' : 'Buscando el fotograma de la serie…';
       }
-      if (!reduced && t < 8) frame = requestAnimationFrame(draw);
+      if (!reduced && t < duration) frame = requestAnimationFrame(draw);
     }
     frame = requestAnimationFrame(draw);
   }
-  return { play, scenes };
+  return { play, scenes, unlock };
 })();
