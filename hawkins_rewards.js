@@ -79,7 +79,7 @@ const HawkinsReward = (() => {
 
     const [name, message, kind] = scenes[i] || scenes[6];
     const victory = i === 6;
-    const duration = victory ? 11 : 8;
+    const duration = victory ? 30 : 15;
     const el = document.createElement('div');
     el.id = 'hk-reward';
     el.setAttribute('role', 'dialog');
@@ -94,7 +94,7 @@ const HawkinsReward = (() => {
     const ctx = canvas.getContext('2d');
     let frame = 0;
     let closed = false;
-    unlock();let source=null,gain=null;const audio=new Audio();audio.volume=.75;audio.muted=muted;let stopped=false;
+    unlock();let source=null,gain=null;const audio=new Audio();audio.volume=.75;audio.loop=true;audio.muted=muted;let stopped=false;
     let start = performance.now();
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const lastFocus = document.activeElement;
@@ -103,11 +103,13 @@ const HawkinsReward = (() => {
     const urls = victory ? ["assets/images/victoria.webp"] : (stills[kind] || stills.portal || []).slice(0, 6);
 
     const close = () => {
+      if(closed)return;
       closed = true;
       cancelAnimationFrame(frame);
       stopped=true;audio.pause();try{source?.stop()}catch(e){}
       el.remove();
       document.removeEventListener('keydown', key);
+      window.removeEventListener('pagehide', close);
       lastFocus?.focus?.();
     };
 
@@ -121,13 +123,14 @@ const HawkinsReward = (() => {
     };
 
     document.addEventListener('keydown', key);
+    window.addEventListener('pagehide', close, {once:true});
     el.querySelector('#hk-close').onclick = close;
     el.querySelector('#hk-close').focus();
     const sound = el.querySelector('#hk-sound');
     function updateSound(){sound.textContent=muted?'🔇 Quitar silencio':'🔊 Silenciar';sound.setAttribute('aria-pressed',String(muted));audio.muted=muted;if(gain&&ac)gain.gain.setTargetAtTime(muted?0:.8,ac.currentTime,.04);}
     sound.onclick=()=>{muted=!muted;try{localStorage.setItem('hawkinsMuted',muted?'1':'0')}catch(e){}updateSound();};updateSound();
     const url='assets/audio/'+(tracks[i]||'puppets')+'.mp3';
-    async function startMusic(){try{if(!ac)throw Error('No Web Audio');let buffer;try{const response=await fetch(url);if(!response.ok)throw Error('missing audio');buffer=await ac.decodeAudioData(await response.arrayBuffer());}catch(e){buffer=await ac.decodeAudioData(await (await fetch(cue)).arrayBuffer());}if(stopped)return;await ac.resume();if(stopped)return;source=ac.createBufferSource();gain=ac.createGain();source.buffer=buffer;gain.gain.value=muted?0:.8;source.connect(gain).connect(ac.destination);source.start();}catch(e){if(stopped)return;audio.src=url;audio.onerror=()=>{if(!stopped&&audio.src!==cue){audio.src=cue;audio.play().catch(()=>{});}};audio.play().catch(()=>{sound.title='El navegador bloqueó el audio automático';});}}
+    async function startMusic(){try{if(!ac)throw Error('No Web Audio');let buffer;try{const response=await fetch(url);if(!response.ok)throw Error('missing audio');buffer=await ac.decodeAudioData(await response.arrayBuffer());}catch(e){buffer=await ac.decodeAudioData(await (await fetch(cue)).arrayBuffer());}if(stopped)return;await ac.resume();if(stopped)return;source=ac.createBufferSource();gain=ac.createGain();source.buffer=buffer;source.loop=true;gain.gain.value=muted?0:.8;source.connect(gain).connect(ac.destination);source.start(0);}catch(e){if(stopped)return;audio.src=url;audio.onerror=()=>{if(!stopped&&audio.src!==cue){audio.src=cue;audio.play().catch(()=>{});}};audio.play().catch(()=>{sound.title='El navegador bloqueó el audio automático';});}}
     startMusic();
 
     const photoStatus = document.createElement('small');
@@ -223,14 +226,14 @@ const HawkinsReward = (() => {
 
     // Analytic particles: stable across frame rates, no unbounded allocations.
     const palette = ['#ffca64','#ff466f','#70d7ff','#d69aff','#fff0ae'];
-    const bursts = Array.from({length:14},(_,j)=>({
-      time:0.7+j*0.66, side:j%2?1:-1, y:.15+(j*0.173)%0.64,
+    const bursts = Array.from({length:40},(_,j)=>({
+      time:3+j*0.65, side:j%2?1:-1, y:.15+(j*0.173)%0.64,
       sparks:Array.from({length:34},(_,k)=>({angle:k*Math.PI*2/34+(j%4)*.19,speed:.45+((k*17+j*13)%31)/50,color:palette[(k+j)%palette.length]}))
     }));
     function drawVictory(t,w,h){
       const short=Math.min(w,h), px=w*.5, py=h*.46;
       const fw=Math.min(w*.82,h*1.35), fh=fw*0.5627777777777778;
-      const reveal=smooth(t/1.15), zoom=reduced?1:.94+.06*reveal;
+      const reveal=smooth(t/3), zoom=reduced?1:.92+.08*reveal;
       ctx.save();
       // Frame keeps the subject clear of the explosions.
       ctx.globalAlpha=reveal;ctx.translate(px,py);ctx.scale(zoom,zoom);
@@ -245,8 +248,8 @@ const HawkinsReward = (() => {
       for(const b of bursts){const age=t-b.time;if(age<-.5||age>1.65)continue;const x=px+b.side*(fw/2+(w-fw)*.25), y=b.y*h;
         if(age<0){const yy=y+(-age)*h*.6;line([[x,yy+short*.06],[x,yy]],'#ffcb7a',2);continue;}
         const a=Math.max(0,1-age/1.65);ctx.globalAlpha=a;for(const sp of b.sparks){const dist=short*.19*sp.speed*(1-Math.exp(-age*2));const sx=x+Math.cos(sp.angle)*dist,sy=y+Math.sin(sp.angle)*dist+short*.055*age*age;line([[sx-Math.cos(sp.angle)*short*.016*a,sy-Math.sin(sp.angle)*short*.016*a],[sx,sy]],sp.color,1.7);ctx.fillStyle=sp.color;ctx.beginPath();ctx.arc(sx,sy,1.4,0,Math.PI*2);ctx.fill();}}
-      ctx.globalAlpha=.65;ctx.globalCompositeOperation='source-over';for(let j=0;j<32;j++){const x=(j*.317%1)*w,y=((j*.193+t*.10)%1)*h;ctx.save();ctx.translate(x,y);ctx.rotate(j+t*.8);ctx.fillStyle=palette[j%5];ctx.fillRect(-2,-4,4,8);ctx.restore();}ctx.restore();}
-      if(t>=2.4||reduced){ctx.save();ctx.globalAlpha=reduced?1:smooth((t-2.4)/.8);ctx.shadowColor='#ffae44';ctx.shadowBlur=13;label('¡HAWKINS SALVADO!',px,h*.86,Math.min(34,w*.057),'#ffe0a0');ctx.shadowBlur=0;label('LIZ · GUARDIANA DE HAWKINS',px,h*.93,Math.min(19,w*.036),'#fff3e1');ctx.restore();}
+      ctx.globalAlpha=.65*smooth((t-3)/2);ctx.globalCompositeOperation='source-over';for(let j=0;j<32;j++){const x=(j*.317%1)*w,y=((j*.193+t*.10)%1)*h;ctx.save();ctx.translate(x,y);ctx.rotate(j+t*.8);ctx.fillStyle=palette[j%5];ctx.fillRect(-2,-4,4,8);ctx.restore();}ctx.restore();}
+      if(t>=20||reduced){ctx.save();ctx.globalAlpha=reduced?1:smooth((t-20)/1.2);ctx.shadowColor='#ffae44';ctx.shadowBlur=13;label('¡HAWKINS SALVADO!',px,h*.86,Math.min(34,w*.057),'#ffe0a0');ctx.shadowBlur=0;label('LIZ · GUARDIANA DE HAWKINS',px,h*.93,Math.min(19,w*.036),'#fff3e1');ctx.restore();}
     }
     function draw(now) {
       if (closed) return;
@@ -259,7 +262,8 @@ const HawkinsReward = (() => {
         canvas.height = Math.round(h * d);
       }
       ctx.setTransform(d, 0, 0, d, 0, 0);
-      const t = reduced ? duration : Math.min(duration, (now - start) / 1000);
+      const elapsed = Math.max(0,(now-start)/1000);
+      const t = reduced ? duration-0.01 : elapsed % duration;
       const p = Math.min(1, t / 6);
       const cx = w / 2;
       const cy = h * 0.48;
@@ -280,7 +284,7 @@ const HawkinsReward = (() => {
       for (const a of spores) {
         ctx.fillStyle = '#c0a5a766';
         ctx.beginPath();
-        ctx.arc(a.x * w, (a.y * h - t * 9 + h * 2) % h, a.r, 0, Math.PI * 2);
+        ctx.arc(a.x * w, ((a.y * h - t * 9) % h + h) % h, a.r, 0, Math.PI * 2);
         ctx.fill();
       }
       if (!reduced && Math.sin(t * 2) > 0.84) line([[w * 0.84, 0], [w * 0.69, h * 0.18], [w * 0.78, h * 0.23], [w * 0.53, h * 0.38]], '#ed6683', 2);
@@ -387,13 +391,13 @@ const HawkinsReward = (() => {
       ctx.restore();
       if(victory) drawVictory(t,w,h);
 
-      if (p >= 1) {
+      if (elapsed >= (victory?20:6) || reduced) {
         if(!victory) glow(cx, cy, r * 2, '#7acda933');
-        msg.textContent = message + ' · ' + (perfect ? 'Misión perfecta · ' : '') + (i===6 ? '¡TRIUNFO EN HAWKINS, LIZ!' : '¡Excelente trabajo, Liz!');
+        const result=message + ' · ' + (perfect ? 'Misión perfecta · ' : '') + (i===6 ? '¡TRIUNFO EN HAWKINS, LIZ!' : '¡Excelente trabajo, Liz!'); if(msg.textContent!==result)msg.textContent=result;
       } else {
-        msg.textContent = stillOK ? 'La dimensión se está estabilizando…' : 'Buscando el fotograma de la serie…';
+        const status=stillOK ? 'La dimensión se está estabilizando…' : 'Buscando el fotograma de la serie…'; if(msg.textContent!==status)msg.textContent=status;
       }
-      if (!reduced && t < duration) frame = requestAnimationFrame(draw);
+      if (!reduced && !closed) frame = requestAnimationFrame(draw);
     }
     frame = requestAnimationFrame(draw);
   }
