@@ -90,6 +90,8 @@ const HawkinsReward = (() => {
     el.querySelector('h2').textContent = name;
 
     const msg = el.querySelector('#hk-msg');
+    const result = message + ' · ' + (perfect ? 'Misión perfecta · ' : '') + (victory ? '¡TRIUNFO EN HAWKINS, LIZ!' : '¡Excelente trabajo, Liz!');
+    msg.textContent = result;
     const canvas = el.querySelector('canvas');
     const ctx = canvas.getContext('2d');
     let frame = 0;
@@ -133,16 +135,12 @@ const HawkinsReward = (() => {
     async function startMusic(){try{if(!ac)throw Error('No Web Audio');let buffer;try{const response=await fetch(url);if(!response.ok)throw Error('missing audio');buffer=await ac.decodeAudioData(await response.arrayBuffer());}catch(e){buffer=await ac.decodeAudioData(await (await fetch(cue)).arrayBuffer());}if(stopped)return;await ac.resume();if(stopped)return;source=ac.createBufferSource();gain=ac.createGain();source.buffer=buffer;source.loop=true;gain.gain.value=muted?0:.8;source.connect(gain).connect(ac.destination);source.start(0);}catch(e){if(stopped)return;audio.src=url;audio.onerror=()=>{if(!stopped&&audio.src!==cue){audio.src=cue;audio.play().catch(()=>{});}};audio.play().catch(()=>{sound.title='El navegador bloqueó el audio automático';});}}
     startMusic();
 
-    const photoStatus = document.createElement('small');
-    photoStatus.style.cssText = 'display:block;color:#b4a9ba;font-size:11px;margin:4px';
-    photoStatus.textContent = 'Cargando fotogramas de la serie…';
-    el.querySelector('#hk-msg').after(photoStatus);
+
 
     const loadImage = (index = 0) => {
       if (closed) return;
       if (index >= urls.length) {
-        if (!loadedImages.length) photoStatus.textContent = 'Imagen externa no disponible · efectos originales activos';
-        else if (loadedImages.length === 1) photoStatus.textContent = victory ? "Fotografía de victoria · archivo local" : "1 fotograma cargado · transición activa";
+        if (!loadedImages.length) console.debug("Hawkins: imagen no disponible", kind);
         return;
       }
       const img = new Image();
@@ -153,15 +151,10 @@ const HawkinsReward = (() => {
         if (!loadedImages.some((x) => x.src === img.src)) loadedImages.push(img);
         if (!stillOK) {
           stillOK = true;
-          photoStatus.textContent = 'Fotograma de Stranger Things cargado';
           cancelAnimationFrame(frame);
           frame = requestAnimationFrame(draw);
         }
-        if (loadedImages.length >= 2) {
-          photoStatus.textContent = '2 fotogramas cargados · transición activa';
-        } else {
-          loadImage(index + 1);
-        }
+        if (loadedImages.length < 2) loadImage(index + 1);
       };
       img.onerror = () => loadImage(index + 1);
       img.src = urls[index];
@@ -249,7 +242,7 @@ const HawkinsReward = (() => {
         if(age<0){const yy=y+(-age)*h*.6;line([[x,yy+short*.06],[x,yy]],'#ffcb7a',2);continue;}
         const a=Math.max(0,1-age/1.65);ctx.globalAlpha=a;for(const sp of b.sparks){const dist=short*.19*sp.speed*(1-Math.exp(-age*2));const sx=x+Math.cos(sp.angle)*dist,sy=y+Math.sin(sp.angle)*dist+short*.055*age*age;line([[sx-Math.cos(sp.angle)*short*.016*a,sy-Math.sin(sp.angle)*short*.016*a],[sx,sy]],sp.color,1.7);ctx.fillStyle=sp.color;ctx.beginPath();ctx.arc(sx,sy,1.4,0,Math.PI*2);ctx.fill();}}
       ctx.globalAlpha=.65*smooth((t-3)/2);ctx.globalCompositeOperation='source-over';for(let j=0;j<32;j++){const x=(j*.317%1)*w,y=((j*.193+t*.10)%1)*h;ctx.save();ctx.translate(x,y);ctx.rotate(j+t*.8);ctx.fillStyle=palette[j%5];ctx.fillRect(-2,-4,4,8);ctx.restore();}ctx.restore();}
-      if(t>=20||reduced){ctx.save();ctx.globalAlpha=reduced?1:smooth((t-20)/1.2);ctx.shadowColor='#ffae44';ctx.shadowBlur=13;label('¡HAWKINS SALVADO!',px,h*.86,Math.min(34,w*.057),'#ffe0a0');ctx.shadowBlur=0;label('LIZ · GUARDIANA DE HAWKINS',px,h*.93,Math.min(19,w*.036),'#fff3e1');ctx.restore();}
+      {ctx.save();ctx.globalAlpha=1;ctx.shadowColor='#ffae44';ctx.shadowBlur=13;label('¡HAWKINS SALVADO!',px,h*.86,Math.min(34,w*.057),'#ffe0a0');ctx.shadowBlur=0;label('LIZ · GUARDIANA DE HAWKINS',px,h*.93,Math.min(19,w*.036),'#fff3e1');ctx.restore();}
     }
     function draw(now) {
       if (closed) return;
@@ -391,12 +384,7 @@ const HawkinsReward = (() => {
       ctx.restore();
       if(victory) drawVictory(t,w,h);
 
-      if (elapsed >= (victory?20:6) || reduced) {
-        if(!victory) glow(cx, cy, r * 2, '#7acda933');
-        const result=message + ' · ' + (perfect ? 'Misión perfecta · ' : '') + (i===6 ? '¡TRIUNFO EN HAWKINS, LIZ!' : '¡Excelente trabajo, Liz!'); if(msg.textContent!==result)msg.textContent=result;
-      } else {
-        const status=stillOK ? 'La dimensión se está estabilizando…' : 'Buscando el fotograma de la serie…'; if(msg.textContent!==status)msg.textContent=status;
-      }
+      if (!victory && (elapsed >= 6 || reduced)) glow(cx, cy, r * 2, '#7acda933');
       if (!reduced && !closed) frame = requestAnimationFrame(draw);
     }
     frame = requestAnimationFrame(draw);
