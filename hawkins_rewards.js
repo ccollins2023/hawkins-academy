@@ -70,7 +70,7 @@ const HawkinsReward = (() => {
 
   const smooth = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
 
-  const tracks=['stay','ways','hurricane','stay','hill','story','jump','hill','ways','hurricane','story'];
+  const tracks=['stay','ways','hurricane','stay','hill','story','jump','puppets','ways','hurricane','story'];
   let muted=false,ac=null;try{muted=localStorage.getItem('hawkinsMuted')==='1'}catch(e){}
   function unlock(){try{const C=window.AudioContext||window.webkitAudioContext;if(C){ac??=new C();if(ac.state!=='running')ac.resume().catch(()=>{});}}catch(e){}}
   function play(i, perfect = false) {
